@@ -86,6 +86,11 @@ export class FamilyAgent {
     return out;
   }
 
+  /** Every poll is closed and dealt with, including the user's answer (busy while it is awaited). */
+  finished(): boolean {
+    return [...this.deps.store.polls.values()].every((p) => p.handled && !p.busy);
+  }
+
   /** Read the result (check_results) and, once it is closed, act on it exactly once. */
   async settle(shortCode: string): Promise<Outcome> {
     const rec = this.deps.store.polls.get(shortCode);
