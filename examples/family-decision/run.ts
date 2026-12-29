@@ -11,6 +11,7 @@ import { createInterface } from "node:readline/promises";
 import { settleClient } from "./src/settle.js";
 import { FamilyAgent, memoryStore } from "./src/family-agent.js";
 import { callbackServer } from "./src/server.js";
+import { watchUntilDone } from "./src/watch.js";
 
 const rl = createInterface({ input: process.stdin, output: process.stdout });
 const agent = new FamilyAgent({
@@ -28,11 +29,6 @@ const agent = new FamilyAgent({
 if (process.env.NOTIFY_URL) callbackServer(agent).listen(Number(process.env.PORT ?? 8788));
 await agent.ask("Where should we eat on Friday?", ["Nando's", "Wagamama", "Cook at home"], `dinner-${new Date().toISOString().slice(0, 10)}`, 60);
 console.log("\nWaiting for the vote to close. The family votes in the browser, with no app or account.");
-const timer = setInterval(async () => {
-  const r = await agent.checkOpenPolls();
-  if (Object.values(r).every((o) => o !== "still_open")) {
-    clearInterval(timer);
-    rl.close();
-    process.exit(0);
-  }
-}, 60_000);
+await watchUntilDone(agent, 60_000); // stays up until you have answered
+rl.close();
+process.exit(0);

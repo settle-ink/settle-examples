@@ -16,7 +16,7 @@ A family assistant asks the family where to eat, hears back when the vote closes
    open polls finds the closed one. Each poll is acted on once.
 4. **Ask before acting.** Every Settle result says `authorization.level: "preference"`: a family
    vote never authorizes spending. The agent tells its user what the family picked and books only
-   if the user says yes.
+   if the user says yes. It keeps running until they answer.
 
 ## Run it offline
 
@@ -44,5 +44,6 @@ booking integration: it runs only after your user says yes.
 | `src/settle.ts` | Create a guest poll (token, idempotency key, notify_url) and read its status |
 | `src/signature.ts` | Verifies `X-Settle-Signature` and rejects old timestamps |
 | `src/family-agent.ts` | Ask, hear back, re-read, ask the user, book once |
+| `src/watch.ts` | Checks the open polls until each is closed and its user has answered |
 | `src/server.ts` | Receives the callback (raw body) |
 | `mock/settle-mock.ts` | A local stand-in for Settle's guest poll API |

@@ -5,6 +5,7 @@ import { startMockSettle, type MockSettle } from "../mock/settle-mock.js";
 import { settleClient, type SettleClient } from "../src/settle.js";
 import { FamilyAgent, memoryStore, type AgentStore } from "../src/family-agent.js";
 import { callbackServer } from "../src/server.js";
+import { watchUntilDone } from "../src/watch.js";
 import { verifySettleSignature, signForTests } from "../src/signature.js";
 
 // Spec v3 section 6.2: the Settle family example. A family vote is a preference: the agent
@@ -170,4 +171,45 @@ describe("at most once", () => {
     assert.deepEqual(h.booked, ["Wagamama"]);
     assert.ok(JSON.stringify(results).includes("booked"));
   });
+});
+
+describe("waiting for the user", () => {
+  // The user answers only when the test says so; checks keep running meanwhile.
+  function slowUser() {
+    let answer!: (yes: boolean) => void;
+    let checks = 0;
+    const told: string[] = [];
+    const booked: string[] = [];
+    let markAsked!: () => void;
+    const asked = new Promise<void>((r) => (markAsked = r));
+    const agent = new FamilyAgent({
+      settle: settleClient({ baseUrl: settle.url, client: "family-example" }),
+      store: memoryStore(),
+      user: { tell: async (m) => void told.push(m), ask: () => (markAsked(), new Promise<boolean>((r) => (answer = r))) },
+      book: async (choice) => (booked.push(choice), { reference: "TABLE-1" }),
+    });
+    const check = agent.checkOpenPolls.bind(agent);
+    agent.checkOpenPolls = () => (checks++, check());
+    return { agent, told, booked, asked, checks: () => checks, answer: (yes: boolean) => answer(yes) };
+  }
+
+  for (const [yes, says, booking] of [
+    [true, /^Booked Nando's/, ["Nando's"]],
+    [false, /^OK, I won't book anything/, []],
+  ] as const)
+    test(`a ${yes ? "yes" : "no"} that comes several checks after the question is still handled, then it stops`, async () => {
+      const u = slowUser();
+      const code = await u.agent.ask("Dinner Friday?", DINNER, `slow-${yes}`);
+      let stopped = false;
+      const watching = watchUntilDone(u.agent, 20).then(() => (stopped = true));
+      await settle.close(code, { "Nando's": 1 });
+      await u.asked;
+      const atQuestion = u.checks();
+      while (u.checks() < atQuestion + 3 && !stopped) await new Promise((r) => setTimeout(r, 5));
+      assert.equal(stopped, false, "stopped before the user answered");
+      u.answer(yes);
+      await watching;
+      assert.match(u.told.at(-1)!, says);
+      assert.deepEqual(u.booked, booking);
+    });
 });
